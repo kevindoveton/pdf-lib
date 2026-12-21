@@ -237,6 +237,17 @@ class PDFObjectParser extends BaseParser {
 
     const dict = this.parseDict(ref);
 
+    // Cross-reference streams and their dictionaries are never encrypted.
+    // /ID can precede /Type, so reread the dictionary without a cipher too.
+    if (
+      this.cryptoFactory &&
+      ref &&
+      dict.get(PDFName.Type) === PDFName.of('XRef')
+    ) {
+      this.bytes.moveTo(startPos.offset);
+      return this.parseDictOrStream();
+    }
+
     this.skipWhitespaceAndComments();
 
     if (
