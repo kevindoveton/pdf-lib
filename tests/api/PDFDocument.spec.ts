@@ -8,6 +8,7 @@ import {
   PDFDocument,
   PDFHexString,
   PDFName,
+  PDFObjectCopier,
   PDFPage,
   Duplex,
   NonFullScreenPageMode,
@@ -67,6 +68,27 @@ describe(`PDFDocument`, () => {
       });
       expect(pdfDoc).toBeInstanceOf(PDFDocument);
       expect(pdfDoc.isEncrypted).toBe(false);
+    });
+
+    it('keeps the root catalog when loading an encrypted PDF with two catalogs', async () => {
+      const doc = await PDFDocument.create();
+      doc.addPage();
+      doc.addPage();
+
+      // A copied attachment can leave its own catalog after the document catalog.
+      const attachment = await PDFDocument.create();
+      attachment.addPage();
+      const copier = PDFObjectCopier.for(attachment.context, doc.context);
+      doc.context.register(copier.copy(attachment.catalog));
+
+      doc.encrypt({ ownerPassword: 'owner' });
+      const bytes = await doc.save({ useObjectStreams: true });
+      const loaded = await PDFDocument.load(bytes, { password: '' });
+
+      expect(loaded.getPageCount()).toBe(2);
+      const { Root, ID } = doc.context.trailerInfo;
+      expect(loaded.context.trailerInfo.Root).toEqual(Root);
+      expect(loaded.context.trailerInfo.ID?.toString()).toBe(ID?.toString());
     });
 
     it(`throws an error for old encrypted PDFs (1)`, async () => {
